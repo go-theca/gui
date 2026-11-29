@@ -11,7 +11,6 @@ import (
 	"path"
 	"time"
 
-	"github.com/go-desktop/sessionwatch"
 	"github.com/go-widgets/mvvm"
 
 	"github.com/go-theca/gui/internal/vault"
@@ -27,8 +26,6 @@ const LockClosedNotice = "The screen locked or the computer went to sleep: the s
 
 // Replaceable by tests.
 var (
-	// watchSession is go-desktop/sessionwatch's Watch.
-	watchSession = sessionwatch.Watch
 	// afterFunc runs f after d on another goroutine and returns what cancels it.
 	afterFunc = func(d time.Duration, f func()) (stop func()) {
 		t := time.AfterFunc(d, f)
@@ -97,7 +94,7 @@ type ShareVM struct {
 	// wipe a string). It is never in a message or a log.
 	Password *mvvm.Observable[string]
 	// CloseOnLock is "Close when the screen locks", on by default: the share is
-	// started with go-desktop/sessionwatch watching, and the container is closed
+	// started with the session watched, and the container is closed
 	// when the screen locks, the computer sleeps or shuts down. When nothing can
 	// be watched, sharing is REFUSED unless the person turned this off.
 	CloseOnLock *mvvm.Observable[bool]
@@ -219,7 +216,7 @@ func (s *ShareVM) start() {
 	var err error
 	network := s.Network.Get()
 	watch := s.CloseOnLock.Get()
-	var events <-chan sessionwatch.Event
+	var events <-chan sessionEvent
 	wctx, cancel := context.WithCancel(context.Background())
 	s.app.async(s.c.Busy, func() {
 		if watch {
@@ -308,7 +305,7 @@ func (s *ShareVM) halt() error {
 // The channel closing while the watch is still wanted is a departure too: macOS
 // delivers one and closes, and a source that went away leaves nothing watching,
 // so the container closes rather than stays open unprotected.
-func (s *ShareVM) watchDepartures(ctx context.Context, sh vault.Share, events <-chan sessionwatch.Event) {
+func (s *ShareVM) watchDepartures(ctx context.Context, sh vault.Share, events <-chan sessionEvent) {
 	for ev := range events {
 		if ev.Gone() {
 			break

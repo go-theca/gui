@@ -10,36 +10,42 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-desktop/sessionwatch"
 	"github.com/go-widgets/mvvm"
 )
 
-// quietWatch is a source that never says anything and closes with its context:
-// what every test gets unless it installs its own.
-func quietWatch(ctx context.Context) (<-chan sessionwatch.Event, error) {
-	ch := make(chan sessionwatch.Event)
-	go func() { <-ctx.Done(); close(ch) }()
-	return ch, nil
-}
-
+// Every test gets a quiet source unless it installs its own.
 func init() { watchSession = quietWatch }
+
+func TestUseQuietSession(t *testing.T) {
+	restore := UseQuietSession()
+	ctx, cancel := context.WithCancel(context.Background())
+	ch, err := watchSession(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if _, open := <-ch; open {
+		t.Error("a quiet source reported something")
+	}
+	restore()
+}
 
 // fakeWatch is a session source the test drives.
 type fakeWatch struct {
 	mu    sync.Mutex
 	calls int
 	ctx   context.Context
-	ch    chan sessionwatch.Event
+	ch    chan sessionEvent
 	err   error
 }
 
 // installWatch replaces the session source for one test.
 func installWatch(t *testing.T) *fakeWatch {
 	t.Helper()
-	w := &fakeWatch{ch: make(chan sessionwatch.Event, 4)}
+	w := &fakeWatch{ch: make(chan sessionEvent, 4)}
 	saved := watchSession
 	t.Cleanup(func() { watchSession = saved })
-	watchSession = func(ctx context.Context) (<-chan sessionwatch.Event, error) {
+	watchSession = func(ctx context.Context) (<-chan sessionEvent, error) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.calls++
@@ -75,7 +81,7 @@ func settle(t *testing.T, q *mvvm.Queue, cond func() bool) {
 // first, then the container is committed and closed, then the Home screen says
 // why.
 func TestLockClosesTheContainerAfterTheShare(t *testing.T) {
-	for _, ev := range []sessionwatch.Event{sessionwatch.Lock, sessionwatch.Sleep, sessionwatch.Shutdown} {
+	for _, ev := range []sessionEvent{eventLock, eventSleep, eventShutdown} {
 		w := installWatch(t)
 		sh := newFakeShare()
 		var events []string
@@ -109,9 +115,9 @@ func TestUnlockAndResumeDoNotClose(t *testing.T) {
 	sh := newFakeShare()
 	a, q, sess := sharedContainer(t, sh)
 	startShare(t, a, q)
-	w.ch <- sessionwatch.Unlock
-	w.ch <- sessionwatch.Resume
-	w.ch <- sessionwatch.Lock // the one that closes; the two before it were read first
+	w.ch <- eventUnlock
+	w.ch <- eventResume
+	w.ch <- eventLock // the one that closes; the two before it were read first
 	settle(t, q, func() bool { return a.Screen.Get() == ScreenHome })
 	if sess.closed != 1 || sh.stopped != 1 {
 		t.Errorf("closed %d stopped %d", sess.closed, sh.stopped)
@@ -158,7 +164,7 @@ func TestLateDepartureIsIgnored(t *testing.T) {
 	sh := newFakeShare()
 	a, q, sess := sharedContainer(t, sh)
 	startShare(t, a, q)
-	w.ch <- sessionwatch.Lock
+	w.ch <- eventLock
 	for q.Len() == 0 { // the reader posted the departure
 		time.Sleep(time.Millisecond)
 	}
@@ -173,7 +179,7 @@ func TestLateDepartureIsIgnored(t *testing.T) {
 // turns the choice off.
 func TestNoWatchNoShare(t *testing.T) {
 	w := installWatch(t)
-	w.err = sessionwatch.ErrUnsupported
+	w.err = errNoSessionSource
 	sh := newFakeShare()
 	a, q, sess := sharedContainer(t, sh)
 	s := a.Container.Share
@@ -182,7 +188,7 @@ func TestNoWatchNoShare(t *testing.T) {
 	if s.State.Get() != ShareError || sess.shareCalls != 0 || s.sh != nil {
 		t.Fatalf("state %q, share calls %d", s.State.Get(), sess.shareCalls)
 	}
-	for _, want := range []string{"not sharing", "screen locks", "Close when the screen locks", sessionwatch.ErrUnsupported.Error()} {
+	for _, want := range []string{"not sharing", "screen locks", "Close when the screen locks", errNoSessionSource.Error()} {
 		if !strings.Contains(s.Error.Get(), want) {
 			t.Errorf("error %q lacks %q", s.Error.Get(), want)
 		}
