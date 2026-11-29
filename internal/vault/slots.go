@@ -70,7 +70,9 @@ func (s *Session) present(password []byte, recovery string) (presentedFactors, e
 		p["pw"] = &pw
 	}
 	if recovery != "" {
-		rc, err := recoveryFactor(recovery)
+		rec := recoveryBytes(recovery)
+		rc, err := recoveryFactor(rec)
+		clear(rec)
 		if err != nil {
 			p.wipe()
 			return nil, err

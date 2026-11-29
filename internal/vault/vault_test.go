@@ -102,8 +102,8 @@ func TestFailedCreationLeavesNothingBehind(t *testing.T) {
 	boom := errors.New("format failed")
 	orig := createContainer
 	defer func() { createContainer = orig }()
-	createContainer = func(theca.Backing, theca.CreateOptions) (*theca.Container, string, error) {
-		return nil, "", boom
+	createContainer = func(theca.Backing, theca.CreateOptions) (*theca.Container, []byte, error) {
+		return nil, nil, boom
 	}
 	path := filepath.Join(t.TempDir(), "f")
 	if _, err := (&Service{Hint: 1}).Create(CreateRequest{Path: path, Size: "64K", Password: []byte("x")}); !errors.Is(err, boom) {
@@ -418,7 +418,7 @@ func TestEnrollKeyFactorFailures(t *testing.T) {
 	if _, err := sess.EnrollKey(context.Background(), []byte("pw"), "", nil); !errors.Is(err, boom) {
 		t.Errorf("password factor: %v", err)
 	}
-	recoveryFactor = func(string) (theca.Factor, error) { return theca.Factor{}, boom }
+	recoveryFactor = func([]byte) (theca.Factor, error) { return theca.Factor{}, boom }
 	if _, err := sess.EnrollKey(context.Background(), nil, "code", nil); !errors.Is(err, boom) {
 		t.Errorf("recovery factor: %v", err)
 	}
@@ -430,7 +430,7 @@ func TestUnlockKeepsNothingButTheContainer(t *testing.T) {
 	pf, rf := passwordFactor, recoveryFactor
 	defer func() { passwordFactor, recoveryFactor = pf, rf }()
 	passwordFactor = func(h int, p, s []byte) (theca.Factor, error) { calls++; return pf(h, p, s) }
-	recoveryFactor = func(c string) (theca.Factor, error) { calls++; return rf(c) }
+	recoveryFactor = func(c []byte) (theca.Factor, error) { calls++; return rf(c) }
 	sess, err := (&Service{Hint: 1}).Open(context.Background(), UnlockRequest{Path: path, Password: []byte("pw")})
 	if err != nil {
 		t.Fatal(err)
@@ -467,5 +467,19 @@ func TestKeyOrError(t *testing.T) {
 func TestNew(t *testing.T) {
 	if New().OpenKey == nil {
 		t.Fatal("New has no key opener")
+	}
+}
+
+func TestPinBytes(t *testing.T) {
+	if pinBytes(nil) != nil {
+		t.Fatal("a nil prompt became a prompt")
+	}
+	got, err := pinBytes(func() (string, error) { return "1234", nil })()
+	if err != nil || string(got) != "1234" {
+		t.Fatalf("%q %v", got, err)
+	}
+	boom := errors.New("cancelled")
+	if got, err := pinBytes(func() (string, error) { return "x", boom })(); !errors.Is(err, boom) || got != nil {
+		t.Fatalf("%q %v", got, err)
 	}
 }

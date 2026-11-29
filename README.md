@@ -57,6 +57,12 @@ macOS, an X11 or Wayland window on Linux, a Win32 window on Windows.
   commit or server ends the share and says why. **The share's account password
   is never shown**: the library hands it to the OS mount service and nowhere
   else. A container with no exFAT inside is refused with a message, not a crash.
+  The volume is named after the container file (`work.theca` is the volume
+  `work`, made safe for an SMB share name). **Close when the screen locks or the
+  computer sleeps** (on by default, as `--close-on-lock` is for the command):
+  the share stops and the container is committed and closed, and Home says
+  why. If nothing can tell when the screen locks, the share is refused rather
+  than left open; untick the box to share anyway.
 - **Keyslots.** *Keyslots...* opens a screen that lists the slots the container
   records and which of them the password and/or recovery code you type there
   open (a slot holds nothing that says what opens it, so the container cannot
@@ -137,7 +143,8 @@ trust.
   who can reach this computer and has the password, and the screen says so
   before you share. It shows where the share listens and the port another
   machine connects to. **The password is a secret**: it is not on screen until
-  you press *Show password* (and *Hide password* takes it off); stopping,
+  you press *Show password* (*Hide password* takes it off, and it hides itself
+  after 30 seconds); stopping,
   locking or closing the window clears it. It is never logged. Measured on
   macOS 27.2.1: `smbutil statshares` reports AES-128-GCM encryption and
   AES_128_GMAC signing, both required. Another machine as a client is not

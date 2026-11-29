@@ -5,11 +5,35 @@ package viewmodel
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
+	"net/url"
+	"path"
+	"time"
 
+	"github.com/go-desktop/sessionwatch"
 	"github.com/go-widgets/mvvm"
 
 	"github.com/go-theca/gui/internal/vault"
+)
+
+// PasswordShownFor is how long "Show password" keeps the password on screen
+// before it is taken off again by itself.
+const PasswordShownFor = 30 * time.Second
+
+// LockClosedNotice is shown after the container was closed because the person
+// went away.
+const LockClosedNotice = "The screen locked or the computer went to sleep: the share was stopped and the container closed."
+
+// Replaceable by tests.
+var (
+	// watchSession is go-desktop/sessionwatch's Watch.
+	watchSession = sessionwatch.Watch
+	// afterFunc runs f after d on another goroutine and returns what cancels it.
+	afterFunc = func(d time.Duration, f func()) (stop func()) {
+		t := time.AfterFunc(d, f)
+		return func() { t.Stop() }
+	}
 )
 
 // The values of ShareVM.State.
@@ -67,8 +91,19 @@ type ShareVM struct {
 	Scope *mvvm.Observable[string]
 	Addr  *mvvm.Observable[string]
 	// Password is the account's SECRET: empty until ShowPassword, emptied again
-	// by HidePassword, at stop and at lock. It is never in a message or a log.
+	// by HidePassword, after PasswordShownFor, at stop and at lock. The share
+	// holds it as bytes and wipes them; this string exists only because a widget
+	// shows text, only while it is on screen, and is dropped, not wiped (Go cannot
+	// wipe a string). It is never in a message or a log.
 	Password *mvvm.Observable[string]
+	// CloseOnLock is "Close when the screen locks", on by default: the share is
+	// started with go-desktop/sessionwatch watching, and the container is closed
+	// when the screen locks, the computer sleeps or shuts down. When nothing can
+	// be watched, sharing is REFUSED unless the person turned this off.
+	CloseOnLock *mvvm.Observable[bool]
+
+	watchCancel context.CancelFunc // ends the watch of the running share
+	hideStop    func()             // cancels the pending automatic hide
 
 	// ShowPassword reveals the password; HidePassword takes it off the screen.
 	ShowPassword *mvvm.Command
@@ -95,6 +130,8 @@ func newShareVM(a *App, c *ContainerVM) *ShareVM {
 		Scope:     mvvm.NewObservable(""),
 		Addr:      mvvm.NewObservable(""),
 		Password:  mvvm.NewObservable(""),
+
+		CloseOnLock: mvvm.NewObservable(true),
 	}
 	s.Network.Subscribe(func(on bool) {
 		if on {
@@ -103,10 +140,10 @@ func newShareVM(a *App, c *ContainerVM) *ShareVM {
 			s.Warning.Set("")
 		}
 	})
-	s.ShowPassword = mvvm.NewCommand(func() { s.Password.Set(s.sh.Password()) },
+	s.ShowPassword = mvvm.NewCommand(s.showPassword,
 		func() bool { return s.sh != nil && s.Password.Get() == "" })
 	mvvm.BindCanExecute(s.ShowPassword, s.State, s.Password)
-	s.HidePassword = mvvm.NewCommand(func() { s.Password.Set("") }, func() bool { return s.Password.Get() != "" })
+	s.HidePassword = mvvm.NewCommand(s.hidePassword, func() bool { return s.Password.Get() != "" })
 	mvvm.BindCanExecute(s.HidePassword, s.Password)
 	s.Toggle = mvvm.NewCommand(s.toggle, func() bool { return !c.Busy.Get() })
 	mvvm.BindCanExecute(s.Toggle, c.Busy)
@@ -115,8 +152,39 @@ func newShareVM(a *App, c *ContainerVM) *ShareVM {
 	return s
 }
 
+// showPassword puts the password on screen for PasswordShownFor. The bytes stay
+// in the share; only the callback sees them.
+func (s *ShareVM) showPassword() {
+	s.sh.RevealPassword(func(pw []byte) { s.Password.Set(string(pw)) })
+	s.stopHide()
+	s.hideStop = afterFunc(PasswordShownFor, func() { s.app.q.Post(s.hidePassword) })
+}
+
+// hidePassword takes the password off the screen.
+func (s *ShareVM) hidePassword() {
+	s.stopHide()
+	s.Password.Set("")
+}
+
+func (s *ShareVM) stopHide() {
+	if s.hideStop != nil {
+		s.hideStop()
+		s.hideStop = nil
+	}
+}
+
+// endWatch ends the watch of the screen lock, if one runs.
+func (s *ShareVM) endWatch() {
+	if s.watchCancel != nil {
+		s.watchCancel()
+		s.watchCancel = nil
+	}
+}
+
 // idle puts the state back to "not shared".
 func (s *ShareVM) idle() {
+	s.endWatch()
+	s.stopHide()
 	s.State.Set(ShareIdle)
 	s.Label.Set(LabelShare)
 	s.URL.Set("")
@@ -150,10 +218,29 @@ func (s *ShareVM) start() {
 	var sh vault.Share
 	var err error
 	network := s.Network.Get()
-	s.app.async(s.c.Busy, func() { sh, err = s.c.sess.Share(context.Background(), network) }, func() {
+	watch := s.CloseOnLock.Get()
+	var events <-chan sessionwatch.Event
+	wctx, cancel := context.WithCancel(context.Background())
+	s.app.async(s.c.Busy, func() {
+		if watch {
+			// Fail closed: nothing to tell when the person has gone, nothing shared.
+			if events, err = watchSession(wctx); err != nil {
+				err = fmt.Errorf("not sharing: nothing can tell when the screen locks (%w); turn off \"Close when the screen locks\" to share anyway", err)
+				return
+			}
+		}
+		sh, err = s.c.sess.Share(context.Background(), network)
+	}, func() {
 		if err != nil {
+			cancel()
 			s.fail(err)
 			return
+		}
+		if watch {
+			s.watchCancel = cancel
+			go s.watchDepartures(wctx, sh, events)
+		} else {
+			cancel()
 		}
 		s.sh = sh
 		s.State.Set(ShareShared)
@@ -162,7 +249,7 @@ func (s *ShareVM) start() {
 		s.MountPath.Set(sh.MountPath())
 		if network {
 			s.Scope.Set(ScopeNetwork)
-			s.Addr.Set("listening on " + sh.Addr() + "; from another machine: smb://<this computer's address>:" + portOf(sh.Addr()) + "/theca")
+			s.Addr.Set("listening on " + sh.Addr() + "; from another machine: smb://<this computer's address>:" + portOf(sh.Addr()) + "/" + nameOf(sh.URL()))
 		} else {
 			s.Scope.Set(ScopeLocal)
 			s.Addr.Set("listening on " + sh.Addr())
@@ -214,6 +301,36 @@ func (s *ShareVM) halt() error {
 	}
 	s.sh = nil
 	return sh.Stop()
+}
+
+// watchDepartures reads the session events of a running share on its own
+// goroutine, and hands a departure (Lock, Sleep, Shutdown) to the UI goroutine.
+// The channel closing while the watch is still wanted is a departure too: macOS
+// delivers one and closes, and a source that went away leaves nothing watching,
+// so the container closes rather than stays open unprotected.
+func (s *ShareVM) watchDepartures(ctx context.Context, sh vault.Share, events <-chan sessionwatch.Event) {
+	for ev := range events {
+		if ev.Gone() {
+			break
+		}
+	}
+	if ctx.Err() != nil { // the share ended or stopped: nobody is waiting for this
+		return
+	}
+	s.app.q.Post(func() {
+		if s.sh == sh {
+			s.c.closeOnLock()
+		}
+	})
+}
+
+// nameOf is the share name in a share URL, smb://host:port/<name>.
+func nameOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Path == "" {
+		return vault.DefaultShareName
+	}
+	return path.Base(u.Path)
 }
 
 // portOf is the port of a host:port address.

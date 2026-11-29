@@ -19,6 +19,7 @@ type fakeShare struct {
 	err              error // Err, read after Done closes
 	stopErr          error
 	stopped          int
+	reveals          int
 	events           *[]string
 }
 
@@ -32,7 +33,10 @@ func (f *fakeShare) Addr() string {
 	}
 	return "127.0.0.1:5555"
 }
-func (f *fakeShare) Password() string      { return "s3cret-password" }
+func (f *fakeShare) RevealPassword(fn func([]byte)) {
+	f.reveals++
+	fn([]byte("s3cret-password"))
+}
 func (f *fakeShare) URL() string           { return f.url }
 func (f *fakeShare) MountPath() string     { return f.mount }
 func (f *fakeShare) Done() <-chan struct{} { return f.done }

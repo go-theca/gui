@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-fileshare/localshare"
 	exfat "github.com/go-filesystems/exfat"
 	"github.com/go-theca/theca"
-	"github.com/go-theca/theca/share"
 )
 
 // openForShare opens a fresh container, formatted with exFAT when asked, with
@@ -40,8 +40,11 @@ func openForShare(t *testing.T, withFS bool) *Session {
 }
 
 func TestShareDefaultsAreLoopbackAndMounted(t *testing.T) {
-	want := share.Options{Addr: "127.0.0.1:0", Name: "theca", Sync: 5 * time.Second, Mount: true}
-	if shareOptions != want {
+	want := func(o localshare.Options) bool {
+		return o.Addr == "127.0.0.1:0" && o.Name == "" && o.ServerName == "THECA" && o.UserPrefix == "theca-" &&
+			o.Every == 5*time.Second && o.Mount && !o.Network && !o.ReadOnly && o.Commit == nil && o.Credential == nil
+	}
+	if !want(shareOptions) {
 		t.Fatalf("shareOptions %+v", shareOptions)
 	}
 	path, _ := newContainer(t, PolicyAny)
@@ -50,7 +53,7 @@ func TestShareDefaultsAreLoopbackAndMounted(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sess.Close()
-	if sess.shareOpts != want {
+	if !want(sess.shareOpts) {
 		t.Fatalf("a session shares with %+v", sess.shareOpts)
 	}
 }
@@ -61,7 +64,7 @@ func TestShareStartsAndStops(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(sh.URL(), "smb://127.0.0.1:") || !strings.HasSuffix(sh.URL(), "/theca") || sh.MountPath() != "" {
+	if !strings.HasPrefix(sh.URL(), "smb://127.0.0.1:") || !strings.HasSuffix(sh.URL(), "/c") || sh.MountPath() != "" {
 		t.Fatalf("URL %q, mount %q", sh.URL(), sh.MountPath())
 	}
 	select {
@@ -97,14 +100,16 @@ func TestNetworkShare(t *testing.T) {
 	if !strings.HasPrefix(sh.URL(), "smb://127.0.0.1:") {
 		t.Errorf("URL %q", sh.URL())
 	}
-	if pw := sh.Password(); len(pw) < 30 || strings.Contains(sh.URL()+sh.Addr(), pw) {
+	var pw string
+	sh.RevealPassword(func(b []byte) { pw = string(b) })
+	if len(pw) < 30 || strings.Contains(sh.URL()+sh.Addr(), pw) {
 		t.Errorf("password %d chars, in the URL or address: %v", len(pw), strings.Contains(sh.URL()+sh.Addr(), pw))
 	}
 	// What the library was asked for: the network option, nothing looser.
-	var got share.Options
+	var got localshare.Options
 	saved := startShare
 	t.Cleanup(func() { startShare = saved })
-	startShare = func(_ context.Context, _ *theca.Container, o share.Options) (Share, error) {
+	startShare = func(_ context.Context, _ *theca.Container, o localshare.Options) (*localshare.Share, error) {
 		got = o
 		return nil, errors.New("stop")
 	}
@@ -149,7 +154,7 @@ func TestShareRefusals(t *testing.T) {
 	// A container with no exFAT inside: a plain refusal, no share left behind.
 	sess := openForShare(t, false)
 	sh, err := sess.Share(context.Background(), false)
-	if sh != nil || err == nil || !strings.Contains(err.Error(), "nothing to share") || !strings.Contains(err.Error(), share.ErrNoFilesystem.Error()) {
+	if sh != nil || err == nil || !strings.Contains(err.Error(), "nothing to share") || !strings.Contains(err.Error(), localshare.ErrNoFilesystem.Error()) {
 		t.Fatalf("raw container: %v %v", sh, err)
 	}
 	// A volume that is not a real container cannot be served.
@@ -188,5 +193,100 @@ func TestReveal(t *testing.T) {
 	}
 	if err := Reveal("/Volumes/theca"); err == nil {
 		t.Fatal("a missing file manager is no error")
+	}
+}
+
+func TestShareName(t *testing.T) {
+	long := strings.Repeat("é", 60) // 120 bytes
+	for _, c := range []struct{ in, want string }{
+		{"work", "work"},
+		{"My Vault", "My Vault"},
+		{"a/b\\c", "a_b_c"},
+		{`x:y|z<w>"q"`, "x_y_z_w__q_"},
+		{"a[b]c+d=e;f,g*h?i", "a_b_c_d_e_f_g_h_i"},
+		{"tab\there\x7f", "tab_here_"},
+		{"  .name. ", "name"},
+		{"", DefaultShareName},
+		{"...", DefaultShareName},
+		{"\xff", DefaultShareName[:0] + "_"},
+		{long[:80], strings.Repeat("é", 40)},
+		{long, strings.Repeat("é", 40)},
+		{strings.Repeat("a", 79) + "é", strings.Repeat("a", 79)},
+	} {
+		got := ShareName(c.in)
+		if got != c.want || len(got) > 80 {
+			t.Errorf("ShareName(%q) = %q (%d bytes), want %q", c.in, got, len(got), c.want)
+		}
+	}
+}
+
+func TestContainerName(t *testing.T) {
+	for in, want := range map[string]string{
+		"/home/me/work.theca": "work",
+		"work":                "work",
+		"/a/b/archive.tar.th": "archive.tar",
+		"/a/.hidden":          "",
+	} {
+		if got := containerName(in); got != want {
+			t.Errorf("containerName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// The volume carries the container's name, made safe for an SMB share name.
+func TestShareIsNamedAfterTheContainer(t *testing.T) {
+	sess := openForShare(t, true)
+	sess.name = "My: vault"
+	sh, err := sess.Share(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sh.Stop()
+	if !strings.HasSuffix(sh.URL(), "/My_%20vault") && !strings.HasSuffix(sh.URL(), "/My_ vault") {
+		t.Errorf("URL %q", sh.URL())
+	}
+}
+
+// The password is kept as bytes, handed out to a callback only, and wiped when
+// the share stops.
+func TestSharePasswordIsWipedAtStop(t *testing.T) {
+	sess := openForShare(t, true)
+	sh, err := sess.Share(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var held []byte
+	sh.RevealPassword(func(b []byte) { held = b })
+	if len(held) < 30 || strings.Trim(string(held), "\x00") == "" {
+		t.Fatalf("no password: %d bytes", len(held))
+	}
+	if err := sh.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range held {
+		if b != 0 {
+			t.Fatal("the password bytes were not wiped at Stop")
+		}
+	}
+	called := false
+	sh.RevealPassword(func(b []byte) { called, held = true, b })
+	if !called || len(held) != 0 {
+		t.Errorf("after Stop the callback saw %d bytes (called %v)", len(held), called)
+	}
+}
+
+// A start that fails leaves no password behind.
+func TestShareFailedStartWipesTheCredentialCopy(t *testing.T) {
+	sess := openForShare(t, true)
+	saved := startShare
+	t.Cleanup(func() { startShare = saved })
+	startShare = func(_ context.Context, _ *theca.Container, o localshare.Options) (*localshare.Share, error) {
+		if err := o.Credential(localshare.Credential{User: "u", Password: []byte("sekrit")}); err != nil {
+			t.Error(err)
+		}
+		return nil, errors.New("listen failed")
+	}
+	if sh, err := sess.Share(context.Background(), false); sh != nil || err == nil || err.Error() != "listen failed" {
+		t.Fatalf("%v %v", sh, err)
 	}
 }

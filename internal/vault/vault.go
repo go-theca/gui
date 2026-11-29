@@ -16,9 +16,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
+	"github.com/go-fileshare/localshare"
 	"github.com/go-theca/theca"
 	"github.com/go-theca/theca/fido2"
 	"github.com/go-theca/theca/share"
@@ -83,7 +85,22 @@ type KeyOpener func(ctx context.Context, pin func() (string, error)) (Key, error
 // OpenSecurityKey is the real KeyOpener. The FIDO2 transport exists on macOS
 // only for now; elsewhere the library returns an error, which is shown as is.
 func OpenSecurityKey(ctx context.Context, pin func() (string, error)) (Key, error) {
-	return keyOrError(fido2.Open(ctx, pin))
+	return keyOrError(fido2.Open(ctx, pinBytes(pin)))
+}
+
+// pinBytes adapts the ViewModel's PIN prompt (a string, as the entry gives it)
+// to the library's, which takes the PIN as bytes it wipes. nil stays nil.
+func pinBytes(pin func() (string, error)) func() ([]byte, error) {
+	if pin == nil {
+		return nil
+	}
+	return func() ([]byte, error) {
+		p, err := pin()
+		if err != nil {
+			return nil, err
+		}
+		return []byte(p), nil
+	}
 }
 
 // keyOrError turns the library's (*Device, error) into a Key without the
@@ -197,8 +214,14 @@ func (s *Service) Create(req CreateRequest) (string, error) {
 			return "", errors.Join(fmt.Errorf("formatting exFAT: %w", err), c.Close())
 		}
 	}
-	return code, errors.Join(c.Close(), f.Close())
+	shown := string(code) // shown once on screen: the library gives bytes, the screen takes a string
+	clear(code)
+	return shown, errors.Join(c.Close(), f.Close())
 }
+
+// recoveryBytes is a recovery code as the library takes it: bytes it, or the
+// caller, wipes.
+func recoveryBytes(recovery string) []byte { return []byte(recovery) }
 
 // UnlockRequest carries the factors the user presents. Password is wiped by the
 // caller, not here.
@@ -230,7 +253,9 @@ func (s *Service) unlock(ctx context.Context, f *os.File, req UnlockRequest) (*S
 	if _, err := f.ReadAt(salt, 0); err != nil {
 		return nil, fmt.Errorf("%s: not a container: %w", req.Path, err)
 	}
-	u := theca.Unlock{Hint: s.Hint, Password: req.Password, Recovery: req.Recovery}
+	rec := recoveryBytes(req.Recovery)
+	defer clear(rec)
+	u := theca.Unlock{Hint: s.Hint, Password: req.Password, Recovery: rec}
 	if req.UseKey {
 		dev, err := s.OpenKey(ctx, req.PIN)
 		if err != nil {
@@ -245,7 +270,7 @@ func (s *Service) unlock(ctx context.Context, f *os.File, req UnlockRequest) (*S
 	}
 	// Nothing is kept but the open container (and the salt, which is public):
 	// the key is derived once, by Open.
-	return &Session{c: c, f: f, openKey: s.OpenKey, hint: s.Hint, salt: salt, shareOpts: shareOptions}, nil
+	return &Session{c: c, f: f, openKey: s.OpenKey, hint: s.Hint, salt: salt, shareOpts: shareOptions, name: containerName(req.Path)}, nil
 }
 
 // volume is what a Session needs of an open container; *theca.Container is
@@ -269,7 +294,17 @@ type Session struct {
 	hint    int
 	salt    []byte
 	// shareOpts is what Share asks of the library.
-	shareOpts share.Options
+	shareOpts localshare.Options
+	// name is the container's name, from its file: the volume's name in the file
+	// manager once sanitised (ShareName).
+	name string
+}
+
+// containerName is a container file's name without its directory and its last
+// extension: /home/me/work.theca is "work".
+func containerName(path string) string {
+	base := filepath.Base(path)
+	return strings.TrimSuffix(base, filepath.Ext(base))
 }
 
 // Info describes the container.
@@ -394,7 +429,9 @@ func (s *Session) EnrollKey(ctx context.Context, password []byte, recovery strin
 		partners = append(partners, pw)
 	}
 	if recovery != "" {
-		rc, err := recoveryFactor(recovery)
+		rec := recoveryBytes(recovery)
+		rc, err := recoveryFactor(rec)
+		clear(rec)
 		if err != nil {
 			return 0, err
 		}
