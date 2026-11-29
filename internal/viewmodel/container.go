@@ -22,6 +22,9 @@ type ContainerVM struct {
 	sess Session
 
 	rollbackProtected bool
+	// lockPending: the person went away while an operation ran; closedByLock:
+	// the close under way is that one.
+	lockPending, closedByLock bool
 
 	// What Info says, one line each.
 	Size, Epoch, Slots, Journal, Rollback *mvvm.Observable[string]
@@ -88,6 +91,14 @@ func newContainerVM(a *App) *ContainerVM {
 	mvvm.BindCanExecute(c.Export, c.Busy, c.ExportPath)
 	mvvm.BindCanExecute(c.EnrollKey, c.Busy)
 	mvvm.BindCanExecute(c.Close, c.Busy)
+	// A close that waited for an operation runs once it ends, and after what the
+	// operation's own completion sets (the share it started), not before it.
+	c.Busy.Subscribe(func(busy bool) {
+		if !busy && c.lockPending {
+			c.lockPending = false
+			a.q.Post(c.closeOnLock)
+		}
+	})
 	return c
 }
 
@@ -200,6 +211,22 @@ func (c *ContainerVM) close() {
 	c.finishClose(nil)
 }
 
+// closeOnLock is the person going away (the screen locked, the computer sleeps
+// or shuts down): the same path as the Close button, which stops the share
+// before the container is committed and closed. A running operation is not cut
+// off: the close waits for it (lockPending) and then runs at once.
+func (c *ContainerVM) closeOnLock() {
+	if c.sess == nil {
+		return
+	}
+	if c.Busy.Get() {
+		c.lockPending = true
+		return
+	}
+	c.closedByLock = true
+	c.close()
+}
+
 // shutdown is the window closing: stop the share, then close the container,
 // all on the calling goroutine. There is no screen left to report to.
 func (c *ContainerVM) shutdown() {
@@ -223,7 +250,11 @@ func (c *ContainerVM) finishClose(stopErr error) {
 	c.EnrollRecovery.Set("")
 	c.Activity.Set("")
 	c.app.show(ScreenHome)
-	if err != nil {
+	switch {
+	case err != nil:
 		c.app.Fail(err)
+	case c.closedByLock:
+		c.app.Say(LockClosedNotice)
 	}
+	c.closedByLock, c.lockPending = false, false
 }

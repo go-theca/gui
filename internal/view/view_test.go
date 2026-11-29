@@ -26,13 +26,13 @@ type session struct {
 // shared is a share that runs until stopped.
 type shared struct{ done chan struct{} }
 
-func (s *shared) Addr() string          { return "[::]:5555" }
-func (s *shared) Password() string      { return "view-secret" }
-func (s *shared) URL() string           { return "smb://127.0.0.1:5555/theca" }
-func (s *shared) MountPath() string     { return "/Volumes/theca" }
-func (s *shared) Done() <-chan struct{} { return s.done }
-func (s *shared) Err() error            { return nil }
-func (s *shared) Stop() error           { close(s.done); return nil }
+func (s *shared) Addr() string                  { return "[::]:5555" }
+func (s *shared) RevealPassword(f func([]byte)) { f([]byte("view-secret")) }
+func (s *shared) URL() string                   { return "smb://127.0.0.1:5555/theca" }
+func (s *shared) MountPath() string             { return "/Volumes/theca" }
+func (s *shared) Done() <-chan struct{}         { return s.done }
+func (s *shared) Err() error                    { return nil }
+func (s *shared) Stop() error                   { close(s.done); return nil }
 
 func (s *session) Info() vault.Info {
 	return vault.Info{Size: 65536, Sectors: 16, Epoch: 2, SlotsUsed: 3, JournalEntries: 64}

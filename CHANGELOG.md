@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.5.0
+
+- theca v0.36.0, go-fileshare/localshare v0.1.1, go-desktop/sessionwatch
+  v0.1.0 (go-fileshare/automount v0.2.0 comes with localshare).
+- **Close when the screen locks or the computer sleeps** (on by default, a
+  checkbox beside Share): a lock, sleep or shutdown event stops the share and
+  closes the container through the normal Close path, and Home says why. It
+  fails closed: when no source of session events exists the share is refused
+  with a message that names the checkbox. A lock during an operation waits for
+  it to end, then closes.
+- **Volume name**: the share is named after the container file, sanitised for
+  an SMB share name (reserved characters become `_`, at most 80 bytes, empty
+  falls back to `theca`).
+- **Password**: the share password is held as bytes, revealed to the screen
+  only on *Show password*, hidden again after 30 seconds, and wiped at stop;
+  the recovery code and PIN are bytes through the vault layer and cleared
+  after use.
+- Not done: revealing through `automount.Mounted.Reveal()`. localshare v0.1.1
+  exposes only `MountPath()`, so `vault.Reveal` stays.
+
 ## v0.4.0
 
 - **My profiles** (go-theca/gui#12): a screen, from Home, that lists the profiles
