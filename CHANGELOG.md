@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.6.0
+
+- theca v0.37.0, go-fileshare/localshare v0.2.0.
+- **Open in the file manager** goes through the mounted share's own
+  `Reveal()` (go-fileshare/automount `Mounted.Reveal`, through localshare
+  v0.2.0). `vault.Reveal` and its `open` / `explorer` / `xdg-open` command are
+  removed. A share that is not mounted or has stopped answers
+  `localshare.ErrNotMounted`.
+- **Password**: the GUI's own copy of the password (the credential sink, a
+  mutex and a wipe at stop) is removed. localshare holds the only copy, hands
+  the *Show password* callback a copy that is wiped when the callback returns
+  (`RevealPassword`), and wipes its own at stop. The callback is no longer
+  called after stop. The 30-second auto-hide and the wipe at stop and at lock
+  are unchanged. The one string left is the widget's text while the password
+  is on screen, which Go cannot wipe.
+
 ## v0.5.0
 
 - theca v0.36.0, go-fileshare/localshare v0.1.1, go-desktop/sessionwatch

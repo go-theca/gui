@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -164,35 +163,22 @@ func TestShareRefusals(t *testing.T) {
 	}
 }
 
-func TestFileManagerProgram(t *testing.T) {
-	for goos, want := range map[string]string{"darwin": "open", "windows": "explorer", "linux": "xdg-open", "freebsd": "xdg-open"} {
-		if got := fileManagerProgram(goos); got != want {
-			t.Errorf("fileManagerProgram(%q) = %q, want %q", goos, got, want)
-		}
-	}
-}
-
-func TestReveal(t *testing.T) {
-	savedExec, savedOS := execCommand, goos
-	t.Cleanup(func() { execCommand, goos = savedExec, savedOS })
-	goos = "darwin"
-	var got []string
-	execCommand = func(name string, args ...string) *exec.Cmd {
-		got = append([]string{name}, args...)
-		return exec.Command(os.Args[0], "-test.run=^$")
-	}
-	if err := Reveal("/Volumes/theca"); err != nil {
+// The share opens itself in the file manager: it is the mounted share's own
+// Reveal, and a share that is not mounted (the test turns the mount off) says so.
+func TestShareRevealNeedsAMount(t *testing.T) {
+	sess := openForShare(t, true)
+	sh, err := sess.Share(context.Background(), false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(got, " ") != "open /Volumes/theca" {
-		t.Fatalf("ran %q", got)
+	if err := sh.Reveal(); !errors.Is(err, localshare.ErrNotMounted) {
+		t.Errorf("Reveal of an unmounted share: %v", err)
 	}
-	// A file manager that cannot be started is an error.
-	execCommand = func(string, ...string) *exec.Cmd {
-		return exec.Command(filepath.Join(t.TempDir(), "no-such-program"))
+	if err := sh.Stop(); err != nil {
+		t.Fatal(err)
 	}
-	if err := Reveal("/Volumes/theca"); err == nil {
-		t.Fatal("a missing file manager is no error")
+	if err := sh.Reveal(); !errors.Is(err, localshare.ErrNotMounted) {
+		t.Errorf("Reveal after Stop: %v", err)
 	}
 }
 
@@ -247,43 +233,41 @@ func TestShareIsNamedAfterTheContainer(t *testing.T) {
 	}
 }
 
-// The password is kept as bytes, handed out to a callback only, and wiped when
-// the share stops.
-func TestSharePasswordIsWipedAtStop(t *testing.T) {
+// The password is handed out to a callback only, as a copy wiped when the
+// callback returns, and never after the share stops.
+func TestSharePasswordIsWipedAfterTheCallback(t *testing.T) {
 	sess := openForShare(t, true)
 	sh, err := sess.Share(context.Background(), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var held []byte
-	sh.RevealPassword(func(b []byte) { held = b })
-	if len(held) < 30 || strings.Trim(string(held), "\x00") == "" {
-		t.Fatalf("no password: %d bytes", len(held))
+	var seen int
+	sh.RevealPassword(func(b []byte) { held, seen = b, len(b) })
+	if seen < 30 {
+		t.Fatalf("no password: %d bytes", seen)
+	}
+	for _, b := range held {
+		if b != 0 {
+			t.Fatal("the password copy was not wiped when the callback returned")
+		}
 	}
 	if err := sh.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range held {
-		if b != 0 {
-			t.Fatal("the password bytes were not wiped at Stop")
-		}
-	}
 	called := false
-	sh.RevealPassword(func(b []byte) { called, held = true, b })
-	if !called || len(held) != 0 {
-		t.Errorf("after Stop the callback saw %d bytes (called %v)", len(held), called)
+	sh.RevealPassword(func([]byte) { called = true })
+	if called {
+		t.Error("the callback ran after Stop")
 	}
 }
 
-// A start that fails leaves no password behind.
-func TestShareFailedStartWipesTheCredentialCopy(t *testing.T) {
+// A start that fails returns the error and no share.
+func TestShareFailedStart(t *testing.T) {
 	sess := openForShare(t, true)
 	saved := startShare
 	t.Cleanup(func() { startShare = saved })
-	startShare = func(_ context.Context, _ *theca.Container, o localshare.Options) (*localshare.Share, error) {
-		if err := o.Credential(localshare.Credential{User: "u", Password: []byte("sekrit")}); err != nil {
-			t.Error(err)
-		}
+	startShare = func(context.Context, *theca.Container, localshare.Options) (*localshare.Share, error) {
 		return nil, errors.New("listen failed")
 	}
 	if sh, err := sess.Share(context.Background(), false); sh != nil || err == nil || err.Error() != "listen failed" {

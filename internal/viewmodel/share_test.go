@@ -20,6 +20,8 @@ type fakeShare struct {
 	stopErr          error
 	stopped          int
 	reveals          int
+	opened           int   // Reveal calls
+	revealErr        error // Reveal's result
 	events           *[]string
 }
 
@@ -37,6 +39,7 @@ func (f *fakeShare) RevealPassword(fn func([]byte)) {
 	f.reveals++
 	fn([]byte("s3cret-password"))
 }
+func (f *fakeShare) Reveal() error         { f.opened++; return f.revealErr }
 func (f *fakeShare) URL() string           { return f.url }
 func (f *fakeShare) MountPath() string     { return f.mount }
 func (f *fakeShare) Done() <-chan struct{} { return f.done }
@@ -124,20 +127,30 @@ func TestShareOpenInFileManager(t *testing.T) {
 	sh := newFakeShare()
 	a, q, _ := sharedContainer(t, sh)
 	s := a.Container.Share
-	var opened []string
-	s.reveal = func(p string) error { opened = append(opened, p); return nil }
 	startShare(t, a, q)
 	s.Open.Execute()
-	if len(opened) != 1 || opened[0] != "/Volumes/theca" {
-		t.Fatalf("opened %q", opened)
+	if sh.opened != 1 {
+		t.Fatalf("opened %d times", sh.opened)
 	}
-	s.reveal = func(string) error { return errors.New("no file manager") }
+	sh.revealErr = errors.New("no file manager")
 	s.Open.Execute()
 	if flat(a) != "error: no file manager" {
 		t.Errorf("messages %q", flat(a))
 	}
 	if s.State.Get() != ShareShared {
 		t.Error("a file manager that did not open ended the share")
+	}
+}
+
+// Open with no running share does nothing, not a nil dereference.
+func TestShareOpenWithoutAShare(t *testing.T) {
+	a, _ := openContainer(t, &fakeSession{})
+	s := a.Container.Share
+	s.MountPath.Set("/Volumes/stale")
+	before := flat(a)
+	s.Open.Execute()
+	if flat(a) != before {
+		t.Errorf("messages %q, were %q", flat(a), before)
 	}
 }
 
