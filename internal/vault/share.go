@@ -6,10 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
-	"runtime"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,18 +17,22 @@ import (
 
 // Share is a running share of the exFAT filesystem inside an unlocked
 // container, as the GUI uses it: a go-fileshare/localshare share over the
-// container's own device. Its password is a secret: it is held as bytes and
-// handed out only to RevealPassword's callback.
+// container's own device. Its password is a secret: localshare holds it as bytes,
+// wipes it at Stop, and hands out a wiped copy only to RevealPassword's callback.
 type Share interface {
 	// URL is the share's address as a client on this machine reaches it,
 	// smb://127.0.0.1:<port>/<name>.
 	URL() string
 	// Addr is where it listens, 127.0.0.1:<port> or, on the network, [::]:<port>.
 	Addr() string
-	// RevealPassword calls f with the account's password, a SECRET: f must not
-	// keep, log or retain the slice, which is wiped when the share stops. There
-	// is no accessor that returns a string.
+	// RevealPassword calls f with a copy of the account's password, a SECRET: f
+	// must not keep, log or retain the slice, which is wiped when f returns. f is
+	// not called after Stop. There is no accessor that returns a string.
 	RevealPassword(f func(password []byte))
+	// Reveal opens the mounted share in the file manager (it does not wait for
+	// it). It returns localshare.ErrNotMounted when the share is not mounted or
+	// has stopped.
+	Reveal() error
 	// MountPath is where the file manager mounted it.
 	MountPath() string
 	// Done is closed when the share ends by itself (a failed commit or server).
@@ -97,36 +98,6 @@ var startShare = func(ctx context.Context, c *theca.Container, o localshare.Opti
 // networkAddr is where a network share listens: every interface, a free port.
 const networkAddr = "0.0.0.0:0"
 
-// guiShare is a localshare share that keeps its account's password as bytes the
-// GUI can wipe: localshare wipes its own copy as soon as the credential sink
-// returns, so the sink copies it here, and Stop wipes this copy.
-type guiShare struct {
-	*localshare.Share
-	mu sync.Mutex
-	pw []byte
-}
-
-// RevealPassword calls f with the password. After Stop it is called with nil.
-func (s *guiShare) RevealPassword(f func([]byte)) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	f(s.pw)
-}
-
-// Stop stops the share, then wipes the password.
-func (s *guiShare) Stop() error {
-	err := s.Share.Stop()
-	s.wipe()
-	return err
-}
-
-func (s *guiShare) wipe() {
-	s.mu.Lock()
-	clear(s.pw)
-	s.pw = nil
-	s.mu.Unlock()
-}
-
 // Share serves the exFAT filesystem inside the container over SMB and mounts
 // it in the file manager. On loopback by default; with network, on every
 // interface, and the server then REQUIRES signing and encryption of every
@@ -142,48 +113,12 @@ func (s *Session) Share(ctx context.Context, network bool) (Share, error) {
 	if network {
 		o.Addr, o.Network = networkAddr, true
 	}
-	g := &guiShare{}
-	o.Credential = func(cr localshare.Credential) error {
-		g.pw = append([]byte(nil), cr.Password...) // localshare wipes cr.Password
-		return nil
-	}
 	ls, err := startShare(ctx, c, o)
 	if err != nil {
-		g.wipe()
 		if errors.Is(err, localshare.ErrNoFilesystem) {
 			return nil, fmt.Errorf("nothing to share, %w", err)
 		}
 		return nil, err
 	}
-	g.Share = ls
-	return g, nil
-}
-
-// Replaceable by tests.
-var (
-	execCommand = exec.Command
-	goos        = runtime.GOOS
-)
-
-// fileManagerProgram is the program that opens a folder in the file manager on
-// a platform.
-func fileManagerProgram(goos string) string {
-	switch goos {
-	case "darwin":
-		return "open"
-	case "windows":
-		return "explorer"
-	}
-	return "xdg-open"
-}
-
-// Reveal opens path in the file manager. It does not wait for the file
-// manager: a path that does not open is only seen by the user.
-func Reveal(path string) error {
-	cmd := execCommand(fileManagerProgram(goos), path)
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	go cmd.Wait()
-	return nil
+	return ls, nil
 }

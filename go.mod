@@ -4,9 +4,9 @@ go 1.27.4
 
 require (
 	github.com/go-desktop/sessionwatch v0.1.0
-	github.com/go-fileshare/localshare v0.1.1
+	github.com/go-fileshare/localshare v0.2.0
 	github.com/go-filesystems/exfat v0.8.0
-	github.com/go-theca/theca v0.36.0
+	github.com/go-theca/theca v0.37.0
 	github.com/go-widgets/mvvm v0.15.0
 	github.com/go-widgets/mvvmtk v0.16.0
 	github.com/go-widgets/painter v0.17.1

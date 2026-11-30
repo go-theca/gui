@@ -28,6 +28,7 @@ type shared struct{ done chan struct{} }
 
 func (s *shared) Addr() string                  { return "[::]:5555" }
 func (s *shared) RevealPassword(f func([]byte)) { f([]byte("view-secret")) }
+func (s *shared) Reveal() error                 { return nil }
 func (s *shared) URL() string                   { return "smb://127.0.0.1:5555/theca" }
 func (s *shared) MountPath() string             { return "/Volumes/theca" }
 func (s *shared) Done() <-chan struct{}         { return s.done }

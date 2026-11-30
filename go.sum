@@ -37,8 +37,8 @@ github.com/go-encryptions/hmac v0.1.0 h1:UNlHdrnKQ83bgYK/QbAmawkaedE0fz9oVqa9spm
 github.com/go-encryptions/hmac v0.1.0/go.mod h1:ZVYztBfG5q/Bh9ITfw+CpgXM5Zrj2SV4TelafA5KT90=
 github.com/go-fileshare/automount v0.2.0 h1:spOA3osQJ+s5x5k6ytb6X7KZIcfL4LCQfOXkBMinQcg=
 github.com/go-fileshare/automount v0.2.0/go.mod h1:/43/mim8qEEKEmAsXgid4l8xRP90WStit02xzsTWRuE=
-github.com/go-fileshare/localshare v0.1.1 h1:q9boR2bgsvvtTCt3yRNPjWZLivbZHqz48DStUcNhyu8=
-github.com/go-fileshare/localshare v0.1.1/go.mod h1:8w2u7c+NdNPyphAFrL4dMlIL0SX6oiNHC7rmyWX9aDU=
+github.com/go-fileshare/localshare v0.2.0 h1:mwbU9BT9nXGqZHMqeHEE6MK+LPoSVP7lU/vHcgWa3cM=
+github.com/go-fileshare/localshare v0.2.0/go.mod h1:XxstZRGK6bFalwFyEC1vS5YDA88bBuqUyx/vFkX7hhU=
 github.com/go-filesystems/exfat v0.8.0 h1:HcTvyOEOYW+Omk80b7eUX6hZrz+Qju1nJldEYA1a8yc=
 github.com/go-filesystems/exfat v0.8.0/go.mod h1:/i/dFyvtTDg3N9OYOfcMorEk6ILWrDwQ4siwW3w9GiU=
 github.com/go-filesystems/go-smb2 v0.1.1 h1:Zs3iUWdWYkFRtaR65d7qCaIFSKLjldzAXd3bAU//isc=
@@ -115,8 +115,8 @@ github.com/go-richdoc/richdoc v0.7.0 h1:vhHypa0y26ulrOz6Aw1RIzeLjSMsFJyU1SzK5jd9
 github.com/go-richdoc/richdoc v0.7.0/go.mod h1:RhxAcqwoUg1pnTYCiRdKILzOZwOmraO0dMJI4N6yY70=
 github.com/go-scikit/refbench v0.3.0 h1:ng9b3FRwOWyarkoHHLar1bs43TWi9TydZeO29Yr9iSw=
 github.com/go-scikit/refbench v0.3.0/go.mod h1:PhJxvLwXiQeKLP2f5ndcb9k5k4PTvU1rSFJ/MKRCrU0=
-github.com/go-theca/theca v0.36.0 h1:ojswWfpVMiC1lqDLrmQ7yaYfyTAr/1j9F2HatyekNPs=
-github.com/go-theca/theca v0.36.0/go.mod h1:cmB6FHJOgnqYGCCEWhN89FR1+VcciAejFRg7Usi4dQo=
+github.com/go-theca/theca v0.37.0 h1:yT7ObmKnn5eYvQB7OFgarC7g+WEBf122oU1QYntmw6U=
+github.com/go-theca/theca v0.37.0/go.mod h1:0AO5LdW7uLFuMplDjt4V9yrDIt6esroD14f5a7PKI1s=
 github.com/go-typeset/bidi v0.3.1 h1:fsTa0b9txt2SkH7M55EZ06+q3N9C4O0Oerf+SPLLGFs=
 github.com/go-typeset/bidi v0.3.1/go.mod h1:ct3cmYT8Qt1FGJQ+2QaakrUxqaP4ZysgdQQg2ym5+Xo=
 github.com/go-volumes/gpt v0.3.0 h1:ZA33VVlmlkA47fFY+BkFylsufqq1TBoASIuBmri+xsw=

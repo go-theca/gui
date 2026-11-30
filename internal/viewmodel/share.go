@@ -66,8 +66,6 @@ type ShareVM struct {
 	app *App
 	c   *ContainerVM
 	sh  vault.Share // nil unless the share is running
-	// reveal opens a path in the file manager.
-	reveal func(path string) error
 
 	// State is one of ShareIdle, ShareStarting, ShareShared, ShareError.
 	State *mvvm.Observable[string]
@@ -116,7 +114,6 @@ func newShareVM(a *App, c *ContainerVM) *ShareVM {
 	s := &ShareVM{
 		app:       a,
 		c:         c,
-		reveal:    vault.Reveal,
 		State:     mvvm.NewObservable(ShareIdle),
 		Label:     mvvm.NewObservable(LabelShare),
 		URL:       mvvm.NewObservable(""),
@@ -339,7 +336,10 @@ func portOf(addr string) string {
 }
 
 func (s *ShareVM) open() {
-	if err := s.reveal(s.MountPath.Get()); err != nil {
+	if s.sh == nil {
+		return
+	}
+	if err := s.sh.Reveal(); err != nil {
 		s.app.Fail(err)
 	}
 }
