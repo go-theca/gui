@@ -148,7 +148,14 @@ func TestShareOpenWithoutAShare(t *testing.T) {
 	s := a.Container.Share
 	s.MountPath.Set("/Volumes/stale")
 	before := flat(a)
-	s.Open.Execute()
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Errorf("Open with no share panicked: %v", r)
+			}
+		}()
+		s.Open.Execute()
+	}()
 	if flat(a) != before {
 		t.Errorf("messages %q, were %q", flat(a), before)
 	}
