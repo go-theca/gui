@@ -5,13 +5,13 @@ go 1.27.4
 require (
 	github.com/go-desktop/sessionwatch v0.1.0
 	github.com/go-fileshare/localshare v0.2.0
-	github.com/go-filesystems/exfat v0.8.0
-	github.com/go-theca/theca v0.37.0
+	github.com/go-filesystems/exfat v0.9.0
+	github.com/go-theca/theca v0.38.0
 	github.com/go-widgets/mvvm v0.15.0
 	github.com/go-widgets/mvvmtk v0.16.0
-	github.com/go-widgets/painter v0.17.1
-	github.com/go-widgets/toolkit v0.385.0
-	github.com/go-widgets/window v0.93.0
+	github.com/go-widgets/painter v0.22.0
+	github.com/go-widgets/toolkit v0.418.0
+	github.com/go-widgets/window v0.113.0
 )
 
 require (
@@ -36,13 +36,13 @@ require (
 	github.com/go-freedesktop/logind v0.1.0 // indirect
 	github.com/go-freedesktop/secretservice v0.4.0 // indirect
 	github.com/go-freedesktop/x11 v0.3.0 // indirect
-	github.com/go-gfx/gfx v0.41.0 // indirect
+	github.com/go-gfx/gfx v0.42.0 // indirect
 	github.com/go-gfx/gpu2d v0.11.0 // indirect
 	github.com/go-gfx/vulkan v0.2.1 // indirect
 	github.com/go-gnulinux/fido v0.6.0 // indirect
-	github.com/go-gtk/gtk4 v0.9.0 // indirect
+	github.com/go-gtk/gtk4 v0.16.0 // indirect
 	github.com/go-images/images v0.3.0 // indirect
-	github.com/go-macos/appkit v0.9.0 // indirect
+	github.com/go-macos/appkit v0.10.0 // indirect
 	github.com/go-macos/fido v0.6.0 // indirect
 	github.com/go-macos/iokit v0.14.0 // indirect
 	github.com/go-macos/keychain v0.3.1 // indirect
@@ -58,6 +58,8 @@ require (
 	github.com/go-opentype/opentype v0.20.0 // indirect
 	github.com/go-opentype/shape v0.7.0 // indirect
 	github.com/go-richdoc/richdoc v0.7.0 // indirect
+	github.com/go-simd/boxfilter v0.2.0 // indirect
+	github.com/go-simd/floats v0.42.0 // indirect
 	github.com/go-typeset/bidi v0.3.1 // indirect
 	github.com/go-volumes/gpt v0.3.0 // indirect
 	github.com/go-volumes/interface v0.2.0 // indirect
@@ -65,6 +67,7 @@ require (
 	github.com/go-widgets/android v0.16.0 // indirect
 	github.com/go-widgets/gpupainter v0.4.0 // indirect
 	github.com/go-widgets/textinput v0.1.1 // indirect
+	github.com/go-widgets/tray v0.17.0 // indirect
 	github.com/go-widgets/vcs v0.1.0 // indirect
 	github.com/go-widgets/webcanvas v0.14.1 // indirect
 	github.com/godbus/dbus/v5 v5.2.4 // indirect
