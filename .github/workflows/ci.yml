@@ -86,7 +86,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go install github.com/go-widgets/bricolint/cmd/bricolint@v0.1.0
+      - run: go -C "${{ github.workspace }}/tools/bricolint" install github.com/go-widgets/bricolint/cmd/bricolint
       - run: go vet -vettool="$(go env GOPATH)/bin/bricolint" ./...
 
   govulncheck:
@@ -97,7 +97,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+      - run: env "$(go -C "${{ github.workspace }}/tools/govulncheck" tool -n golang.org/x/vuln/cmd/govulncheck)" ./...
 
   actionpin:
     runs-on: ubuntu-latest
@@ -106,5 +106,5 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.27.4"
-      - run: go install github.com/go-fleettools/fleettools/cmd/actionpin@v0.154.0
+      - run: go -C "${{ github.workspace }}/tools/actionpin" install github.com/go-fleettools/fleettools/cmd/actionpin
       - run: '"$(go env GOPATH)/bin/actionpin" .'
