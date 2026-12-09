@@ -10,7 +10,7 @@ require (
 	github.com/go-widgets/mvvm v0.15.0
 	github.com/go-widgets/mvvmtk v0.16.0
 	github.com/go-widgets/painter v0.22.0
-	github.com/go-widgets/toolkit v0.418.0
+	github.com/go-widgets/toolkit v0.423.0
 	github.com/go-widgets/window v0.113.0
 )
 
@@ -36,7 +36,7 @@ require (
 	github.com/go-freedesktop/logind v0.1.0 // indirect
 	github.com/go-freedesktop/secretservice v0.4.0 // indirect
 	github.com/go-freedesktop/x11 v0.3.0 // indirect
-	github.com/go-gfx/gfx v0.42.0 // indirect
+	github.com/go-gfx/gfx v0.44.0 // indirect
 	github.com/go-gfx/gpu2d v0.11.0 // indirect
 	github.com/go-gfx/vulkan v0.2.1 // indirect
 	github.com/go-gnulinux/fido v0.6.0 // indirect
@@ -59,7 +59,7 @@ require (
 	github.com/go-opentype/shape v0.7.0 // indirect
 	github.com/go-richdoc/richdoc v0.7.0 // indirect
 	github.com/go-simd/boxfilter v0.2.0 // indirect
-	github.com/go-simd/floats v0.42.0 // indirect
+	github.com/go-simd/floats v0.44.0 // indirect
 	github.com/go-typeset/bidi v0.3.1 // indirect
 	github.com/go-volumes/gpt v0.3.0 // indirect
 	github.com/go-volumes/interface v0.2.0 // indirect
