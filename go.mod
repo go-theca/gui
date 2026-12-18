@@ -1,31 +1,31 @@
 module github.com/go-theca/gui
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-desktop/sessionwatch v0.1.0
 	github.com/go-fileshare/localshare v0.2.0
-	github.com/go-filesystems/exfat v0.9.0
-	github.com/go-theca/theca v0.38.0
+	github.com/go-filesystems/exfat v0.9.1
+	github.com/go-theca/theca v0.39.0
 	github.com/go-widgets/mvvm v0.15.0
 	github.com/go-widgets/mvvmtk v0.16.0
 	github.com/go-widgets/painter v0.22.0
-	github.com/go-widgets/toolkit v0.423.0
+	github.com/go-widgets/toolkit v0.437.0
 	github.com/go-widgets/window v0.113.0
 )
 
 require (
-	github.com/Microsoft/go-winio v0.6.2 // indirect
+	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/dsnet/compress v0.0.2-0.20230904184137-39efe44ab707 // indirect
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/fxamacker/cbor/v2 v2.10.0 // indirect
-	github.com/go-authn/fido v0.15.0 // indirect
+	github.com/go-authn/fido v0.17.0 // indirect
 	github.com/go-authn/harden v0.3.0 // indirect
 	github.com/go-authn/peercred v0.1.0 // indirect
 	github.com/go-authn/secretsource v0.12.1 // indirect
 	github.com/go-crdt/crdt v0.59.0 // indirect
-	github.com/go-encryptions/argon2 v0.1.0 // indirect
-	github.com/go-encryptions/ctr v0.1.1 // indirect
+	github.com/go-encryptions/argon2 v0.1.2 // indirect
+	github.com/go-encryptions/ctr v0.1.2 // indirect
 	github.com/go-encryptions/hmac v0.1.0 // indirect
 	github.com/go-fileshare/automount v0.2.0 // indirect
 	github.com/go-filesystems/hostcopy v0.1.0 // indirect
@@ -36,7 +36,7 @@ require (
 	github.com/go-freedesktop/logind v0.1.0 // indirect
 	github.com/go-freedesktop/secretservice v0.4.0 // indirect
 	github.com/go-freedesktop/x11 v0.3.0 // indirect
-	github.com/go-gfx/gfx v0.44.0 // indirect
+	github.com/go-gfx/gfx v0.45.0 // indirect
 	github.com/go-gfx/gpu2d v0.11.0 // indirect
 	github.com/go-gfx/vulkan v0.2.1 // indirect
 	github.com/go-gnulinux/fido v0.6.0 // indirect
